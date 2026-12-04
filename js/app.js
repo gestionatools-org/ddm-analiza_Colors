@@ -158,29 +158,39 @@ class ColorPaletteApp {
 
     collectExportCandidates() {
         const h = this.currentHarmonies || {};
+        const grads = this.currentGradients || [];
+        const sat = grads.find(g => g.name === 'Saturación');
+        // Mismas categorías (y orden) que las primeras del PDF; vienen premarcadas
         const groups = [
-            { title: 'Color base', items: [this.currentColor] },
-            { title: 'Complementarios/Secundarios', items: h.splitComplementary || [] },
+            { title: 'Variaciones Monocromáticas', items: h.monochromatic || [], pre: true },
+            { title: 'Saturación', items: sat ? sat.colors : [], pre: true },
+            { title: 'Complementarios/Secundarios', items: h.splitComplementary || [], pre: true, key: 'comp' },
             { title: 'Análogos', items: h.analogous || [] },
             { title: 'Triádicos', items: h.triadic || [] },
             { title: 'Tetrádicos', items: h.tetradic || [] },
-            { title: 'Monocromáticos', items: h.monochromatic || [] },
-            ...(this.currentGradients || []).map(g => ({ title: `Paleta: ${g.name}`, items: g.colors }))
+            ...grads.filter(g => g !== sat).map(g => ({ title: `Paleta: ${g.name}`, items: g.colors }))
         ];
-        const seen = new Set();
+        const base = this.currentColor.toLowerCase();
+        const seen = new Map();
         const out = [];
         groups.forEach(g => {
             const items = [];
             g.items.forEach(hex => {
                 const key = hex.toLowerCase();
-                if (seen.has(key)) return;
-                seen.add(key);
-                items.push({ hex: key, name: '', role: 'otro', checked: false });
+                if (seen.has(key)) {
+                    if (g.pre) seen.get(key).checked = true;
+                    return;
+                }
+                const item = { hex: key, name: '', role: 'otro', checked: !!g.pre, comp: g.key === 'comp' };
+                seen.set(key, item);
+                items.push(item);
             });
             if (items.length) out.push({ title: g.title, items });
         });
-        if (out[0]) { out[0].items[0].role = 'principal'; out[0].items[0].name = 'Principal'; out[0].items[0].checked = true; }
-        const sec = out.find(g => g.title.startsWith('Complementarios'))?.items[0];
+        const all = out.flatMap(g => g.items);
+        const principal = seen.get(base) || all[0];
+        if (principal) { principal.role = 'principal'; principal.name = 'Principal'; principal.checked = true; }
+        const sec = all.find(i => i.comp && i !== principal);
         if (sec) { sec.role = 'secundario'; sec.name = 'Secundario'; sec.checked = true; }
         return out;
     }
