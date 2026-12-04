@@ -131,6 +131,14 @@ class ColorPaletteApp {
             this.generatePalette(this.currentColor);
         });
 
+        // Export JSON
+        document.getElementById('export-json-btn').addEventListener('click', () => this.openExportDialog());
+        document.getElementById('export-cancel').addEventListener('click', () => document.getElementById('export-dialog').close());
+        document.getElementById('export-confirm').addEventListener('click', () => this.downloadExportJson());
+        const setAll = (v) => { this.exportGroups.forEach(g => g.items.forEach(i => { i.checked = v; })); this.renderExportList(); };
+        document.getElementById('export-select-all').addEventListener('click', () => setAll(true));
+        document.getElementById('export-select-none').addEventListener('click', () => setAll(false));
+
         // Export PDF button
         const exportPdfBtn = document.getElementById('export-pdf-btn');
         exportPdfBtn.addEventListener('click', async () => {
@@ -144,6 +152,158 @@ class ColorPaletteApp {
                 logoCanvas.width > 0 ? logoCanvas : null
             );
         });
+    }
+
+    /* ---------- Exportación JSON ---------- */
+
+    collectExportCandidates() {
+        const h = this.currentHarmonies || {};
+        const groups = [
+            { title: 'Color base', items: [this.currentColor] },
+            { title: 'Complementarios/Secundarios', items: h.splitComplementary || [] },
+            { title: 'Análogos', items: h.analogous || [] },
+            { title: 'Triádicos', items: h.triadic || [] },
+            { title: 'Tetrádicos', items: h.tetradic || [] },
+            { title: 'Monocromáticos', items: h.monochromatic || [] },
+            ...(this.currentGradients || []).map(g => ({ title: `Paleta: ${g.name}`, items: g.colors }))
+        ];
+        const seen = new Set();
+        const out = [];
+        groups.forEach(g => {
+            const items = [];
+            g.items.forEach(hex => {
+                const key = hex.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                items.push({ hex: key, name: '', role: 'otro', checked: false });
+            });
+            if (items.length) out.push({ title: g.title, items });
+        });
+        if (out[0]) { out[0].items[0].role = 'principal'; out[0].items[0].name = 'Principal'; out[0].items[0].checked = true; }
+        const sec = out.find(g => g.title.startsWith('Complementarios'))?.items[0];
+        if (sec) { sec.role = 'secundario'; sec.name = 'Secundario'; sec.checked = true; }
+        return out;
+    }
+
+    openExportDialog() {
+        this.exportGroups = this.collectExportCandidates();
+        const dialog = document.getElementById('export-dialog');
+        const entity = document.getElementById('export-entity');
+        if (!entity.value) entity.value = this.lastEntity || '';
+        this.renderExportList();
+        dialog.showModal();
+    }
+
+    renderExportList() {
+        const list = document.getElementById('export-list');
+        list.innerHTML = '';
+        let n = 0;
+        this.exportGroups.forEach(group => {
+            const title = document.createElement('div');
+            title.className = 'export-group-title';
+            title.textContent = group.title;
+            list.appendChild(title);
+
+            group.items.forEach(item => {
+                if (item.checked) n++;
+                const row = document.createElement('div');
+                row.className = 'export-row' + (item.checked ? ' is-checked' : '');
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = item.checked;
+                cb.setAttribute('aria-label', `Exportar ${item.hex}`);
+                cb.addEventListener('change', () => {
+                    item.checked = cb.checked;
+                    row.classList.toggle('is-checked', cb.checked);
+                    this.updateExportCount();
+                });
+
+                const sw = document.createElement('div');
+                sw.className = 'export-swatch';
+                sw.style.backgroundColor = item.hex;
+
+                const hex = document.createElement('span');
+                hex.className = 'export-hex';
+                hex.textContent = item.hex.toUpperCase();
+
+                const name = document.createElement('input');
+                name.type = 'text';
+                name.className = 'dialog-input';
+                name.placeholder = 'Nombre';
+                name.value = item.name;
+                name.addEventListener('input', () => { item.name = name.value; });
+
+                const role = document.createElement('select');
+                role.className = 'dialog-select';
+                [['principal', 'Principal'], ['secundario', 'Secundario'], ['otro', 'Otro']].forEach(([v, t]) => {
+                    const o = document.createElement('option');
+                    o.value = v; o.textContent = t; role.appendChild(o);
+                });
+                role.value = item.role;
+                role.addEventListener('change', () => {
+                    if (role.value !== 'otro') {
+                        this.exportGroups.forEach(g => g.items.forEach(i => {
+                            if (i !== item && i.role === role.value) i.role = 'otro';
+                        }));
+                        item.checked = true;
+                    }
+                    item.role = role.value;
+                    this.renderExportList();
+                });
+
+                row.append(cb, sw, hex, name, role);
+                list.appendChild(row);
+            });
+        });
+        this.updateExportCount(n);
+    }
+
+    updateExportCount(n) {
+        if (n === undefined) {
+            n = this.exportGroups.reduce((a, g) => a + g.items.filter(i => i.checked).length, 0);
+        }
+        document.getElementById('export-count').textContent = `${n} seleccionado${n === 1 ? '' : 's'}`;
+        document.getElementById('export-confirm').disabled = n === 0;
+    }
+
+    downloadExportJson() {
+        const entidad = document.getElementById('export-entity').value.trim();
+        const selected = this.exportGroups.flatMap(g => g.items).filter(i => i.checked);
+        if (!selected.length) return;
+        this.lastEntity = entidad;
+
+        // Principal y secundario primero, conservando el orden original en el resto
+        const order = { principal: 0, secundario: 1, otro: 2 };
+        selected.sort((a, b) => order[a.role] - order[b.role]);
+
+        let extra = 0;
+        const data = {
+            formato: 'colores-corporativos',
+            version: 1,
+            entidad: entidad || 'Sin nombre',
+            fecha: new Date().toISOString().slice(0, 10),
+            colores: selected.map(i => {
+                const rgb = ColorUtils.hexToRgb(i.hex);
+                const nombre = i.name.trim() ||
+                    (i.role === 'principal' ? 'Principal' : i.role === 'secundario' ? 'Secundario' : `Color ${++extra}`);
+                return { rol: i.role, nombre, hex: i.hex, rgb: `RGB(${rgb.r},${rgb.g},${rgb.b})` };
+            })
+        };
+
+        const slug = (entidad || 'paleta').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paleta';
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `colores-corporativos-${slug}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        document.getElementById('export-dialog').close();
+        this.showNotification(`JSON exportado (${data.colores.length} colores)`);
     }
 
     switchTab(tabName) {
@@ -286,7 +446,8 @@ class ColorPaletteApp {
         this.renderGradients();
 
         // Show export PDF button
-        document.getElementById('export-pdf-btn').style.display = 'block';
+        document.getElementById('export-pdf-btn').style.display = 'inline-flex';
+        document.getElementById('export-json-btn').style.display = 'inline-flex';
     }
 
     updateBaseColor(hex) {
@@ -506,7 +667,7 @@ class ColorPaletteApp {
         notification.textContent = message;
 
         if (type === 'error') {
-            notification.style.background = '#FF6584';
+            notification.style.background = '#e11d48';
         }
 
         document.body.appendChild(notification);
