@@ -9,7 +9,7 @@
 <body>
     <div class="container">
         <header>
-            <h1>🎨 Generador de Paletas de Colores</h1>
+            <h1>Generador de Paletas de Colores</h1>
             <p class="subtitle">Descubre armonías, gradientes y colores relacionados</p>
         </header>
 
@@ -69,8 +69,11 @@
                     </div>
                 </div>
 
-                <button class="generate-btn" id="generate-btn">Generar Paleta</button>
-                <button class="export-btn" id="export-pdf-btn" style="display: none;">📄 Exportar PDF</button>
+                <button class="generate-btn" id="generate-btn">Generar paleta</button>
+                <div class="action-row">
+                    <button class="export-btn" id="export-pdf-btn" style="display: none;">Exportar PDF</button>
+                    <button class="export-btn" id="export-json-btn" style="display: none;">Exportar JSON…</button>
+                </div>
             </section>
 
             <!-- Current Color Display -->
@@ -122,6 +125,34 @@
             </section>
         </main>
     </div>
+
+    <dialog class="export-dialog" id="export-dialog">
+        <div class="dialog-head">
+            <h2>Exportar colores (JSON)</h2>
+            <p>Selecciona los colores, ajusta nombre y rol. Solo puede haber un principal y un secundario.</p>
+        </div>
+        <div class="dialog-body">
+            <div class="dialog-field">
+                <label for="export-entity">Entidad</label>
+                <input type="text" class="dialog-input" id="export-entity" placeholder="Nombre de la entidad">
+            </div>
+            <div class="dialog-toolbar">
+                <span>Colores a exportar</span>
+                <span>
+                    <button type="button" class="link-btn" id="export-select-all">Todos</button>
+                    <button type="button" class="link-btn" id="export-select-none">Ninguno</button>
+                </span>
+            </div>
+            <div id="export-list"></div>
+        </div>
+        <div class="dialog-foot">
+            <span class="count" id="export-count"></span>
+            <span>
+                <button type="button" class="btn" id="export-cancel">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="export-confirm">Descargar JSON</button>
+            </span>
+        </div>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script type="module" src="js/app.js"></script>
